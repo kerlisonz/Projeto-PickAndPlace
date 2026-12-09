@@ -1,0 +1,200 @@
+<?xml version="1.0"?>
+<robot name="pick_place_arm">
+  <!--
+    Modelo URDF didático de um braço robótico articulado (5 DOF + garra paralela)
+    para demonstração de Pick-and-Place com Cinemática Inversa em ROS 2 + RViz2.
+    Dimensões casadas exatamente com pick_place_demo/kinematics.py.
+  -->
+
+  <!-- Materiais -->
+  <material name="dark_gray">
+    <color rgba="0.22 0.24 0.28 1.0"/>
+  </material>
+  <material name="white_arm">
+    <color rgba="0.90 0.92 0.95 1.0"/>
+  </material>
+  <material name="accent_orange">
+    <color rgba="0.92 0.42 0.12 1.0"/>
+  </material>
+  <material name="steel">
+    <color rgba="0.55 0.58 0.62 1.0"/>
+  </material>
+  <material name="finger_blue">
+    <color rgba="0.15 0.45 0.80 1.0"/>
+  </material>
+
+  <!-- Base fixa no chão (z = 0) -->
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0.05" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.12" length="0.10"/>
+      </geometry>
+      <material name="dark_gray"/>
+    </visual>
+  </link>
+
+  <!-- Junta 1: Rotação da base (Yaw em torno de Z) -->
+  <joint name="joint1" type="revolute">
+    <parent link="base_link"/>
+    <child link="link1"/>
+    <origin xyz="0 0 0.10" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.14159" upper="3.14159" effort="50.0" velocity="2.0"/>
+  </joint>
+
+  <link name="link1">
+    <visual>
+      <origin xyz="0 0 0.15" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.065" length="0.30"/>
+      </geometry>
+      <material name="white_arm"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0.30" rpy="1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="0.06" length="0.12"/>
+      </geometry>
+      <material name="accent_orange"/>
+    </visual>
+  </link>
+
+  <!-- Junta 2: Ombro (Pitch em torno de Y) -->
+  <joint name="joint2" type="revolute">
+    <parent link="link1"/>
+    <child link="link2"/>
+    <origin xyz="0 0 0.30" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.8" upper="1.8" effort="50.0" velocity="2.0"/>
+  </joint>
+
+  <link name="link2">
+    <visual>
+      <origin xyz="0 0 0.175" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.048" length="0.35"/>
+      </geometry>
+      <material name="white_arm"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0.35" rpy="1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="0.05" length="0.10"/>
+      </geometry>
+      <material name="accent_orange"/>
+    </visual>
+  </link>
+
+  <!-- Junta 3: Cotovelo (Pitch em torno de Y) -->
+  <joint name="joint3" type="revolute">
+    <parent link="link2"/>
+    <child link="link3"/>
+    <origin xyz="0 0 0.35" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.65" upper="2.65" effort="40.0" velocity="2.5"/>
+  </joint>
+
+  <link name="link3">
+    <visual>
+      <origin xyz="0 0 0.15" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.040" length="0.30"/>
+      </geometry>
+      <material name="white_arm"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0.30" rpy="1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="0.042" length="0.085"/>
+      </geometry>
+      <material name="accent_orange"/>
+    </visual>
+  </link>
+
+  <!-- Junta 4: Punho Pitch (Pitch em torno de Y) -->
+  <joint name="joint4" type="revolute">
+    <parent link="link3"/>
+    <child link="link4"/>
+    <origin xyz="0 0 0.30" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.4" upper="2.4" effort="25.0" velocity="3.0"/>
+  </joint>
+
+  <link name="link4">
+    <visual>
+      <origin xyz="0 0 0.04" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.032" length="0.08"/>
+      </geometry>
+      <material name="steel"/>
+    </visual>
+  </link>
+
+  <!-- Junta 5: Punho Roll (Roll em torno de Z) -->
+  <joint name="joint5" type="revolute">
+    <parent link="link4"/>
+    <child link="gripper_base_link"/>
+    <origin xyz="0 0 0.08" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.14159" upper="3.14159" effort="20.0" velocity="3.0"/>
+  </joint>
+
+  <!-- Base da garra paralela -->
+  <link name="gripper_base_link">
+    <visual>
+      <origin xyz="0 0 0.03" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.055 0.12 0.06"/>
+      </geometry>
+      <material name="dark_gray"/>
+    </visual>
+  </link>
+
+  <!-- Dedo esquerdo da garra (desliza em +Y) -->
+  <joint name="gripper_left_joint" type="prismatic">
+    <parent link="gripper_base_link"/>
+    <child link="gripper_left_finger"/>
+    <origin xyz="0 0 0.06" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="0.015" upper="0.055" effort="15.0" velocity="0.2"/>
+  </joint>
+
+  <link name="gripper_left_finger">
+    <visual>
+      <origin xyz="0 0.006 0.045" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.025 0.012 0.09"/>
+      </geometry>
+      <material name="finger_blue"/>
+    </visual>
+  </link>
+
+  <!-- Dedo direito da garra (desliza em -Y, mesmo valor positivo de abertura) -->
+  <joint name="gripper_right_joint" type="prismatic">
+    <parent link="gripper_base_link"/>
+    <child link="gripper_right_finger"/>
+    <origin xyz="0 0 0.06" rpy="0 0 0"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="0.015" upper="0.055" effort="15.0" velocity="0.2"/>
+  </joint>
+
+  <link name="gripper_right_finger">
+    <visual>
+      <origin xyz="0 -0.006 0.045" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.025 0.012 0.09"/>
+      </geometry>
+      <material name="finger_blue"/>
+    </visual>
+  </link>
+
+  <!-- Ponto central da ferramenta (TCP - Tool Center Point) no meio dos dedos -->
+  <joint name="tcp_fixed_joint" type="fixed">
+    <parent link="gripper_base_link"/>
+    <child link="tcp_link"/>
+    <origin xyz="0 0 0.12" rpy="0 0 0"/>
+  </joint>
+
+  <link name="tcp_link"/>
+</robot>
