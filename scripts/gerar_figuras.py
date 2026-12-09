@@ -28,8 +28,18 @@ from pick_place_demo.kinematics import (
     GRIPPER_CLOSED,
     GRIPPER_OPEN,
     HOME_JOINTS,
+    LIFT_PICK_POS,
+    PICK_POS,
+    PLACE_POS,
+    PRE_PICK_POS,
+    PRE_PLACE_POS,
+    RETREAT_POS,
+    SEED_TABLE1,
+    SEED_TABLE2,
     forward_kinematics_chain,
+    lerp_vec,
     manipulability_index,
+    smoothstep,
     solve_ik,
     tcp_position,
 )
@@ -37,27 +47,11 @@ from pick_place_demo.kinematics import (
 OUT_DIR = os.path.join(REPO_ROOT, 'docs', 'figuras')
 os.makedirs(OUT_DIR, exist_ok=True)
 
-PICK_POS = [0.50, 0.00, 0.50]
-PRE_PICK_POS = [0.38, 0.00, 0.50]
-LIFT_PICK_POS = [0.50, 0.00, 0.68]
-PLACE_POS = [0.00, 0.50, 0.50]
-PRE_PLACE_POS = [0.00, 0.50, 0.68]
-RETREAT_POS = [0.00, 0.38, 0.50]
-
-
-def _smoothstep(u: float) -> float:
-    u = max(0.0, min(1.0, u))
-    return 0.5 - 0.5 * math.cos(math.pi * u)
-
-
-def _lerp(a, b, s):
-    return [(1.0 - s) * a[i] + s * b[i] for i in range(len(a))]
-
 
 def simulate_full_cycle(rate_hz=25.0):
-    """Simula um ciclo completo idêntico ao pick_place_node.py."""
-    res_pre_pick = solve_ik(PRE_PICK_POS, q_init=[0.0, -0.15, 1.85, -0.13, 0.0])
-    res_pre_place = solve_ik(PRE_PLACE_POS, q_init=[math.pi / 2.0, -0.15, 1.55, 0.17, 0.0])
+    """Simula um ciclo completo igual ao pick_place_node.py."""
+    res_pre_pick = solve_ik(PRE_PICK_POS, q_init=SEED_TABLE1)
+    res_pre_place = solve_ik(PRE_PLACE_POS, q_init=SEED_TABLE2)
 
     segments = [
         ('HOME', 'wait', 0.6, None, None, None, None, None),
@@ -85,12 +79,12 @@ def simulate_full_cycle(rate_hz=25.0):
         g_start = grip
         steps = max(1, int(round(dur * rate_hz)))
         for k in range(1, steps + 1):
-            s = _smoothstep(k / steps)
+            s = smoothstep(k / steps)
             ik_err = 0.0
             if mode == 'joint':
-                q = _lerp(q_start, q_tgt, s)
+                q = lerp_vec(q_start, q_tgt, s)
             elif mode == 'cartesian':
-                p_des = _lerp(p0, p1, s)
+                p_des = lerp_vec(p0, p1, s)
                 res = solve_ik(p_des, q_init=q)
                 q = res.joints
                 ik_err = res.position_error * 1000.0
@@ -186,7 +180,7 @@ def generate_3d_panel(history):
     bg = '#22262e'
     fig = plt.figure(figsize=(14, 8.2), facecolor=bg)
     fig.suptitle(
-        'Simulação ROS 2 + RViz2 — Pick-and-Place com Cinemática Inversa (5 DOF)',
+        'Simulação ROS 2 + RViz2: Pick-and-Place com Cinemática Inversa (5 DOF)',
         color='#f0f6fc', fontsize=15, fontweight='bold', y=0.97
     )
 
@@ -348,9 +342,9 @@ def generate_gif(history):
         tcp = h['tcp']
         q_deg = [math.degrees(v) for v in h['q']]
         ax.set_title(
-            f"ROS 2 Pick-and-Place (Cinemática Inversa)  —  Fase: {h['phase']}\n"
-            f"TCP=({tcp[0]:.2f}, {tcp[1]:.2f}, {tcp[2]:.2f}) m  |  "
-            f"Juntas=[{q_deg[0]:+.0f}°, {q_deg[1]:+.0f}°, {q_deg[2]:+.0f}°, {q_deg[3]:+.0f}°, {q_deg[4]:+.0f}°]  |  "
+            f"ROS 2 Pick-and-Place (Cinemática Inversa) | Fase: {h['phase']}\n"
+            f"TCP=({tcp[0]:.2f}, {tcp[1]:.2f}, {tcp[2]:.2f}) m | "
+            f"Juntas=[{q_deg[0]:+.0f}°, {q_deg[1]:+.0f}°, {q_deg[2]:+.0f}°, {q_deg[3]:+.0f}°, {q_deg[4]:+.0f}°] | "
             f"w={h['manip']:.3f}",
             color='#f0f6fc', fontsize=9.8, fontweight='bold', pad=8
         )

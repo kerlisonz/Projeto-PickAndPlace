@@ -1,14 +1,15 @@
-# Figuras e Evidências da Simulação
+# Figuras e evidências da simulação
 
-| Arquivo | O que mostra |
+| Arquivo | Descrição |
 |---|---|
-| `demo_pick_place.gif` | Animação em loop do ciclo completo de Pick-and-Place em 3D (usado no topo do `README.md`) |
-| `simulacao_pick_place.png` | Painel estático com 4 etapas do ciclo em 3D (ideal para os slides) |
+| `demo_pick_place.gif` | Animação em loop do ciclo completo de Pick-and-Place em 3D (usada no topo do `README.md`) |
+| `simulacao_pick_place.png` | Painel estático com 4 etapas do ciclo em 3D (para os slides) |
 | `metricas_ik.png` | Evolução dos ângulos das 5 juntas e índice de manipulabilidade de Yoshikawa ao longo do ciclo |
-| `rviz2_demo.png` *(opcional)* | Print da janela do **RViz2** rodando ao vivo (`Win + Shift + S` ao executar `./scripts/rodar_demo.sh`) |
-| `rqt_graph.png` *(opcional)* | Print do `rqt_graph` capturado ao vivo para colocar nos slides |
+| `rviz2_demo.png` *(opcional)* | Print da janela do RViz2 rodando ao vivo (`Win + Shift + S` ao executar `./scripts/rodar_demo.sh`) |
+| `rqt_graph.png` *(opcional)* | Print do `rqt_graph` capturado ao vivo para os slides |
 
-Para regerar os gráficos automáticos a partir do código:
+Para gerar novamente o GIF e os gráficos a partir do código:
+
 ```bash
 python3 scripts/gerar_figuras.py
 ```

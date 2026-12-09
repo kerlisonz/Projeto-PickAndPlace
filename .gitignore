@@ -1,17 +1,57 @@
-# ROS 2 workspace artifacts
+# ROS 2 / colcon workspace artifacts
 ros2_ws/build/
 ros2_ws/install/
 ros2_ws/log/
+**/build/
+**/install/
+**/log/
+COLCON_IGNORE
+*.bag
+*.db3
+*.mcap
 
-# Python cache & packaging
+# Python bytecode, packaging e ambientes virtuais
 __pycache__/
 *.py[cod]
+*$py.class
 *.egg-info/
+.eggs/
+dist/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
 
-# OS & Editor files
-.DS_Store
-Thumbs.db
+# Variáveis de ambiente e credenciais
+.env
+.env.*
+*.pem
+*.key
+
+# Editores e IDEs
 .vscode/
 .idea/
 *.swp
+*.swo
+*~
+.project
+.pydevproject
+
+# Arquivos temporários de sistema e apresentações (PowerPoint / LibreOffice)
+.DS_Store
+Thumbs.db
+Desktop.ini
+.directory
+~$*
+.~lock.*
+*.tmp
+*.bak
+*.log
+
+# RViz e X11 temporários
+*.rviz~
+.Xauthority

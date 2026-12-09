@@ -15,7 +15,7 @@ from sensor_msgs.msg import JointState
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
-from pick_place_demo.kinematics import ARM_JOINT_NAMES, HOME_JOINTS, solve_ik
+from pick_place_demo.kinematics import ARM_JOINT_NAMES, HOME_JOINTS, PICK_POS, solve_ik
 
 
 class IKSolverNode(Node):
@@ -69,9 +69,8 @@ class IKSolverNode(Node):
         self._solve_and_publish([p.x, p.y, p.z], log_result=False)
 
     def _on_test_pose(self, request, response):
-        """Resolve IK sob demanda para o ponto de pega na Mesa 1 (0.50, 0.00, 0.50)."""
-        target = [0.50, 0.00, 0.50]
-        res, summary = self._solve_and_publish(target, log_result=True)
+        """Resolve IK sob demanda para o ponto de pega na Mesa 1."""
+        res, summary = self._solve_and_publish(PICK_POS, log_result=True)
         angles_deg = ', '.join(
             f'{name}={math.degrees(val):.1f}deg'
             for name, val in zip(ARM_JOINT_NAMES, res.joints)

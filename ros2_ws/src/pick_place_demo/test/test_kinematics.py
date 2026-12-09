@@ -1,17 +1,26 @@
 """Testes unitários de Cinemática Direta e Inversa (rodável com pytest ou python)."""
-import math
-
-from pick_place_demo.kinematics import forward_kinematics_chain, solve_ik
+from pick_place_demo.kinematics import (
+    LIFT_PICK_POS,
+    PICK_POS,
+    PLACE_POS,
+    PRE_PICK_POS,
+    PRE_PLACE_POS,
+    RETREAT_POS,
+    SEED_TABLE1,
+    SEED_TABLE2,
+    forward_kinematics_chain,
+    solve_ik,
+)
 
 
 def test_waypoints_converge():
     waypoints = [
-        ([0.38, 0.00, 0.50], [0.0, -0.15, 1.85, -0.13, 0.0]),
-        ([0.50, 0.00, 0.50], [0.0, -0.15, 1.85, -0.13, 0.0]),
-        ([0.50, 0.00, 0.68], [0.0, -0.15, 1.55, 0.17, 0.0]),
-        ([0.00, 0.50, 0.68], [math.pi / 2.0, -0.15, 1.55, 0.17, 0.0]),
-        ([0.00, 0.50, 0.50], [math.pi / 2.0, -0.15, 1.85, -0.13, 0.0]),
-        ([0.00, 0.38, 0.50], [math.pi / 2.0, -0.15, 1.85, -0.13, 0.0]),
+        (PRE_PICK_POS, SEED_TABLE1),
+        (PICK_POS, SEED_TABLE1),
+        (LIFT_PICK_POS, SEED_TABLE1),
+        (PRE_PLACE_POS, SEED_TABLE2),
+        (PLACE_POS, SEED_TABLE2),
+        (RETREAT_POS, SEED_TABLE2),
     ]
     for target, seed in waypoints:
         res = solve_ik(target, q_init=seed)

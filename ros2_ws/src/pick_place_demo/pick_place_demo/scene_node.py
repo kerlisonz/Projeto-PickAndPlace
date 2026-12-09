@@ -17,10 +17,7 @@ from sensor_msgs.msg import JointState
 from std_msgs.msg import Bool, String
 from visualization_msgs.msg import Marker, MarkerArray
 
-from pick_place_demo.kinematics import ARM_JOINT_NAMES, HOME_JOINTS, tcp_position
-
-PICK_OBJ_POS = [0.50, 0.00, 0.50]
-PLACE_OBJ_POS = [0.00, 0.50, 0.50]
+from pick_place_demo.kinematics import ARM_JOINT_NAMES, HOME_JOINTS, PICK_POS, PLACE_POS, tcp_position
 
 
 class SceneNode(Node):
@@ -30,7 +27,7 @@ class SceneNode(Node):
         self._q = list(HOME_JOINTS)
         self._attached = False
         self._phase = 'HOME'
-        self._object_pos = list(PICK_OBJ_POS)
+        self._object_pos = list(PICK_POS)
         self._trail = deque(maxlen=160)
 
         self.create_subscription(JointState, '/joint_states', self._on_joint_states, 10)
@@ -55,12 +52,12 @@ class SceneNode(Node):
         self._attached = bool(msg.data)
         # Ao soltar na Mesa 2, encaixa exatamente sobre a superfície da Mesa 2
         if was_attached and not self._attached and self._phase in ('OPEN_GRIPPER', 'RETREAT', 'RETURN_HOME', 'DONE'):
-            self._object_pos = list(PLACE_OBJ_POS)
+            self._object_pos = list(PLACE_POS)
 
     def _on_phase(self, msg: String):
         new_phase = msg.data
-        if new_phase in ('HOME', 'RESET') and self._phase != new_phase:
-            self._object_pos = list(PICK_OBJ_POS)
+        if new_phase == 'RESET' or (new_phase == 'HOME' and self._phase != 'HOME'):
+            self._object_pos = list(PICK_POS)
             self._trail.clear()
         self._phase = new_phase
 

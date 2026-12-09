@@ -17,7 +17,6 @@ Serviços:
     /pick_place/toggle_loop        (std_srvs/Trigger)
 """
 from dataclasses import dataclass
-import math
 from typing import List, Optional
 
 import rclpy
@@ -32,20 +31,21 @@ from pick_place_demo.kinematics import (
     GRIPPER_CLOSED,
     GRIPPER_OPEN,
     HOME_JOINTS,
+    LIFT_PICK_POS,
+    PICK_POS,
+    PLACE_POS,
+    PRE_PICK_POS,
+    PRE_PLACE_POS,
+    RETREAT_POS,
+    SEED_TABLE1,
+    SEED_TABLE2,
     forward_kinematics,
+    lerp_vec,
     rotation_matrix_to_quaternion,
+    smoothstep,
     solve_ik,
     tcp_position,
 )
-
-# Posições da cena (equivalentes ao tutorial oficial do MoveIt Kinetic)
-PICK_POS = [0.50, 0.00, 0.50]
-PRE_PICK_POS = [0.38, 0.00, 0.50]
-LIFT_PICK_POS = [0.50, 0.00, 0.68]
-
-PLACE_POS = [0.00, 0.50, 0.50]
-PRE_PLACE_POS = [0.00, 0.50, 0.68]
-RETREAT_POS = [0.00, 0.38, 0.50]
 
 
 @dataclass
@@ -59,16 +59,6 @@ class Segment:
     p_end: Optional[List[float]] = None
     gripper_target: Optional[float] = None
     attach_at_end: Optional[bool] = None
-
-
-def _smoothstep(u: float) -> float:
-    """Perfil suave (ease-in / ease-out) para velocidade zero no início e no fim."""
-    u = max(0.0, min(1.0, u))
-    return 0.5 - 0.5 * math.cos(math.pi * u)
-
-
-def _lerp_vec(a: List[float], b: List[float], s: float) -> List[float]:
-    return [(1.0 - s) * a[i] + s * b[i] for i in range(len(a))]
 
 
 class PickPlaceNode(Node):
@@ -117,11 +107,10 @@ class PickPlaceNode(Node):
 
     def _build_cycle_segments(self) -> List[Segment]:
         """Planeja os pontos-chave do ciclo usando o solver de Cinemática Inversa."""
-        seed_table1 = [0.0, -0.15, 1.85, -0.13, 0.0]
-        res_pre_pick = solve_ik(PRE_PICK_POS, q_init=seed_table1)
-
-        seed_table2 = [math.pi / 2.0, -0.15, 1.55, 0.17, 0.0]
-        res_pre_place = solve_ik(PRE_PLACE_POS, q_init=seed_table2)
+        res_pre_pick = solve_ik(PRE_PICK_POS, q_init=SEED_TABLE1)
+        res_pre_place = solve_ik(PRE_PLACE_POS, q_init=SEED_TABLE2)
+        if not res_pre_pick.converged or not res_pre_place.converged:
+            self.get_logger().warning('IK não convergiu em um dos waypoints iniciais do ciclo.')
 
         return [
             Segment(phase='HOME', mode='wait', duration=1.2),
@@ -168,12 +157,12 @@ class PickPlaceNode(Node):
         if self._running and self._seg_idx < len(self._segments):
             seg = self._segments[self._seg_idx]
             self._seg_elapsed += self._dt
-            s = _smoothstep(self._seg_elapsed / max(seg.duration, 1e-3))
+            s = smoothstep(self._seg_elapsed / max(seg.duration, 1e-3))
 
             if seg.mode == 'joint' and seg.q_target is not None:
-                self._q = _lerp_vec(self._seg_q_start, seg.q_target, s)
+                self._q = lerp_vec(self._seg_q_start, seg.q_target, s)
             elif seg.mode == 'cartesian' and seg.p_start is not None and seg.p_end is not None:
-                p_interp = _lerp_vec(seg.p_start, seg.p_end, s)
+                p_interp = lerp_vec(seg.p_start, seg.p_end, s)
                 res = solve_ik(p_interp, q_init=self._q)
                 if res.converged:
                     self._q = res.joints

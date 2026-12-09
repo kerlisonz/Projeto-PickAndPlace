@@ -1,27 +1,22 @@
-"""Cinemática Direta (FK), Jacobiano Geométrico e Cinemática Inversa (IK).
+"""Cinemática Direta (FK), Jacobiano Geométrico, Cinemática Inversa (IK) e poses da cena.
 
-Implementação didática em Python puro (apenas biblioteca padrão `math`, sem
-dependências externas) para o braço articulado de 5 DOF + garra definido em
-urdf/pick_place_arm.urdf.
+Implementação em Python puro (apenas `math`, sem dependências externas) para o
+braço articulado de 5 DOF com garra definido em urdf/pick_place_arm.urdf.
 
-Algoritmo de Cinemática Inversa:
-    Mínimos Quadrados Amortecidos (Damped Least Squares / Levenberg-Marquardt):
-        dq = J^T (J J^T + lambda^2 I)^(-1) e
-
-    O termo de amortecimento (lambda) evita instabilidade numérica perto de
-    singularidades cinemáticas, onde o Jacobiano perde posto.
+Algoritmo de IK: Damped Least Squares (Levenberg-Marquardt):
+    dq = J^T (J J^T + lambda^2 I)^(-1) e
 """
 from dataclasses import dataclass
 import math
 from typing import List, Optional, Sequence, Tuple
 
-# Dimensões dos elos (idênticas ao urdf/pick_place_arm.urdf)
-L_BASE = 0.10      # base_link -> joint1
-L_SHOULDER = 0.30  # joint1 -> joint2 (altura do ombro = 0.40 m)
-L_UPPER = 0.35     # joint2 -> joint3 (braço)
-L_FOREARM = 0.30   # joint3 -> joint4 (antebraço)
-L_WRIST = 0.08     # joint4 -> joint5
-L_TCP = 0.12       # joint5 -> tcp_link (meio dos dedos da garra)
+# Dimensões dos elos (iguais às do urdf/pick_place_arm.urdf)
+L_BASE = 0.10
+L_SHOULDER = 0.30
+L_UPPER = 0.35
+L_FOREARM = 0.30
+L_WRIST = 0.08
+L_TCP = 0.12
 
 ARM_JOINT_NAMES = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5']
 GRIPPER_JOINT_NAMES = ['gripper_left_joint', 'gripper_right_joint']
@@ -31,15 +26,25 @@ JOINT_LOWER = [-math.pi, -1.8, -2.65, -2.4, -math.pi]
 JOINT_UPPER = [math.pi, 1.8, 2.65, 2.4, math.pi]
 
 GRIPPER_OPEN = 0.046    # abertura dos dedos (m)
-GRIPPER_CLOSED = 0.021  # fechamento em torno do cilindro de raio 0.02 m
+GRIPPER_CLOSED = 0.021  # fechamento no cilindro de raio 0.02 m
 
-# Pose inicial (elbow-up) usada como semente para evitar colisão com as mesas
+# Pose inicial (elbow-up) e sementes de IK para Mesa 1 (+X) e Mesa 2 (+Y)
 HOME_JOINTS = [0.40, -0.15, 1.55, 0.17, 0.0]
+SEED_TABLE1 = [0.0, -0.15, 1.85, -0.13, 0.0]
+SEED_TABLE2 = [math.pi / 2.0, -0.15, 1.55, 0.17, 0.0]
+
+# Poses da cena (fonte única usada por pick_place_node, scene_node, ik_solver, testes e figuras)
+PICK_POS = [0.50, 0.00, 0.50]
+PRE_PICK_POS = [0.38, 0.00, 0.50]
+LIFT_PICK_POS = [0.50, 0.00, 0.68]
+
+PLACE_POS = [0.00, 0.50, 0.50]
+PRE_PLACE_POS = [0.00, 0.50, 0.68]
+RETREAT_POS = [0.00, 0.38, 0.50]
 
 
 @dataclass
 class IKResult:
-    """Resultado da resolução de Cinemática Inversa."""
     joints: List[float]
     converged: bool
     position_error: float
@@ -48,15 +53,22 @@ class IKResult:
     manipulability: float
 
 
-# --- Utilitários de álgebra linear (Python puro, zero dependências externas) ---
+def smoothstep(u: float) -> float:
+    """Perfil ease-in/ease-out (velocidade zero no início e no fim do trecho)."""
+    u = max(0.0, min(1.0, u))
+    return 0.5 - 0.5 * math.cos(math.pi * u)
+
+
+def lerp_vec(a: Sequence[float], b: Sequence[float], s: float) -> List[float]:
+    return [(1.0 - s) * a[i] + s * b[i] for i in range(len(a))]
+
 
 def _mat_mul(A: List[List[float]], B: List[List[float]]) -> List[List[float]]:
-    rows = len(A)
     cols = len(B[0])
     inner = len(B)
     return [
-        [sum(A[i][k] * B[k][j] for k in range(inner)) for j in range(cols)]
-        for i in range(rows)
+        [sum(row[k] * B[k][j] for k in range(inner)) for j in range(cols)]
+        for row in A
     ]
 
 
@@ -103,9 +115,7 @@ def _solve_linear(A: List[List[float]], b: Sequence[float]) -> List[float]:
     x = [0.0] * n
     for r in range(n - 1, -1, -1):
         pivot = M[r][r]
-        if abs(pivot) < 1e-12:
-            x[r] = 0.0
-        else:
+        if abs(pivot) >= 1e-12:
             x[r] = (M[r][n] - sum(M[r][c] * x[c] for c in range(r + 1, n))) / pivot
     return x
 
@@ -143,27 +153,19 @@ def _rot_y(theta: float) -> List[List[float]]:
     ]
 
 
-# --- Cinemática Direta, Jacobiano e Cinemática Inversa ---
-
 def forward_kinematics_chain(
     q: Sequence[float],
 ) -> Tuple[List[List[float]], List[List[float]], List[List[float]]]:
-    """Calcula a matriz homogênea 4x4 do TCP e as origens/eixos de cada junta.
-
-    Retorna:
-        T_tcp: matriz 4x4 da pose do efetuador no frame base_link.
-        joint_origins: lista de 5 vetores 3D com a posição de cada junta.
-        joint_axes: lista de 5 vetores unitários 3D com o eixo de rotação de cada junta.
-    """
+    """Calcula a matriz homogênea 4x4 do TCP e as origens/eixos de cada junta."""
     q1, q2, q3, q4, q5 = [float(v) for v in q]
 
-    transforms = [
+    transforms = (
         (_trans_z(L_BASE), 'z', q1),
         (_trans_z(L_SHOULDER), 'y', q2),
         (_trans_z(L_UPPER), 'y', q3),
         (_trans_z(L_FOREARM), 'y', q4),
         (_trans_z(L_WRIST), 'z', q5),
-    ]
+    )
 
     T = [
         [1.0, 0.0, 0.0, 0.0],
@@ -181,18 +183,15 @@ def forward_kinematics_chain(
         joint_axes.append([T[0][col], T[1][col], T[2][col]])
         T = _mat_mul(T, _rot_z(angle) if axis_name == 'z' else _rot_y(angle))
 
-    T_tcp = _mat_mul(T, _trans_z(L_TCP))
-    return T_tcp, joint_origins, joint_axes
+    return _mat_mul(T, _trans_z(L_TCP)), joint_origins, joint_axes
 
 
 def forward_kinematics(q: Sequence[float]) -> List[List[float]]:
-    """Retorna a matriz homogênea 4x4 da pose do TCP para o vetor de juntas q."""
     T_tcp, _, _ = forward_kinematics_chain(q)
     return T_tcp
 
 
 def tcp_position(q: Sequence[float]) -> List[float]:
-    """Retorna apenas a posição [x, y, z] do TCP no frame base_link."""
     T = forward_kinematics(q)
     return [T[0][3], T[1][3], T[2][3]]
 
@@ -231,13 +230,11 @@ def rotation_matrix_to_quaternion(T: List[List[float]]) -> Tuple[float, float, f
     return (float(x), float(y), float(z), float(w))
 
 
-def compute_position_jacobian(q: Sequence[float]) -> List[List[float]]:
-    """Calcula o Jacobiano geométrico de posição linear J_v (3x5).
-
-    Para cada junta de revolução i:
-        J_v[:, i] = z_i x (p_tcp - p_i)
-    """
-    T_tcp, origins, axes = forward_kinematics_chain(q)
+def _position_jacobian_from_chain(
+    T_tcp: List[List[float]],
+    origins: List[List[float]],
+    axes: List[List[float]],
+) -> List[List[float]]:
     p_tcp = [T_tcp[0][3], T_tcp[1][3], T_tcp[2][3]]
     J_v = [[0.0] * 5 for _ in range(3)]
     for i in range(5):
@@ -247,14 +244,20 @@ def compute_position_jacobian(q: Sequence[float]) -> List[List[float]]:
     return J_v
 
 
-def manipulability_index(q: Sequence[float]) -> float:
-    """Índice de manipulabilidade de Yoshikawa: w = sqrt(det(J_v * J_v^T)).
+def compute_position_jacobian(q: Sequence[float]) -> List[List[float]]:
+    """Calcula o Jacobiano geométrico de posição linear J_v (3x5): J_v[:, i] = z_i x (p_tcp - p_i)."""
+    T_tcp, origins, axes = forward_kinematics_chain(q)
+    return _position_jacobian_from_chain(T_tcp, origins, axes)
 
-    Valores próximos de 0 indicam proximidade de singularidade cinemática.
-    """
-    J_v = compute_position_jacobian(q)
+
+def _manipulability_from_jacobian(J_v: List[List[float]]) -> float:
     JJt = _mat_mul(J_v, _mat_transpose(J_v))
     return math.sqrt(max(0.0, _det3(JJt)))
+
+
+def manipulability_index(q: Sequence[float]) -> float:
+    """Índice de manipulabilidade de Yoshikawa: w = sqrt(det(J_v * J_v^T))."""
+    return _manipulability_from_jacobian(compute_position_jacobian(q))
 
 
 def solve_ik(
@@ -268,15 +271,7 @@ def solve_ik(
     ori_tol: float = 1e-3,
     step_scale: float = 0.7,
 ) -> IKResult:
-    """Resolve a Cinemática Inversa por Mínimos Quadrados Amortecidos (DLS).
-
-    Parâmetros:
-        target_pos: vetor [x, y, z] desejado para o TCP em base_link (metros).
-        target_pitch: inclinação desejada da ferramenta (pi/2 = garra horizontal).
-        target_roll: rotação desejada do punho em torno do eixo da ferramenta (rad).
-        q_init: chute inicial das 5 juntas (se None, calcula semente elbow-up).
-        damping: fator lambda de amortecimento contra singularidades.
-    """
+    """Resolve a Cinemática Inversa por Damped Least Squares (uma chamada de FK por iteração)."""
     tx, ty, tz = float(target_pos[0]), float(target_pos[1]), float(target_pos[2])
 
     if q_init is None:
@@ -295,27 +290,24 @@ def solve_ik(
     pos_err = float('inf')
     ori_err = float('inf')
     iterations = 0
+    J_v: Optional[List[List[float]]] = None
 
     for it in range(1, max_iters + 1):
         iterations = it
-        p_curr = tcp_position(q)
-
-        ex, ey, ez = tx - p_curr[0], ty - p_curr[1], tz - p_curr[2]
+        T_tcp, origins, axes = forward_kinematics_chain(q)
+        ex, ey, ez = tx - T_tcp[0][3], ty - T_tcp[1][3], tz - T_tcp[2][3]
         e_pitch = target_pitch - (q[1] + q[2] + q[3])
         e_roll = target_roll - q[4]
 
         pos_err = math.sqrt(ex * ex + ey * ey + ez * ez)
         ori_err = abs(e_pitch) + abs(e_roll)
+        J_v = _position_jacobian_from_chain(T_tcp, origins, axes)
 
         if pos_err < pos_tol and ori_err < ori_tol:
             converged = True
             break
 
-        # Vetor de erro da tarefa (5D: x, y, z, pitch, roll)
         e = [ex, ey, ez, w_pitch * e_pitch, w_roll * e_roll]
-
-        # Jacobiano completo da tarefa (5x5)
-        J_v = compute_position_jacobian(q)
         J = [
             J_v[0],
             J_v[1],
@@ -325,14 +317,11 @@ def solve_ik(
         ]
         Jt = _mat_transpose(J)
 
-        # Atualização Damped Least Squares: dq = J^T (J J^T + lambda^2 I)^(-1) e
         A = _mat_mul(J, Jt)
         for i in range(5):
             A[i][i] += lam2
-        y_sol = _solve_linear(A, e)
-        dq = _mat_vec(Jt, y_sol)
+        dq = _mat_vec(Jt, _solve_linear(A, e))
 
-        # Limita passo máximo por iteração para estabilidade
         max_step = max(abs(v) for v in dq)
         if max_step > 0.25:
             scale = 0.25 / max_step
@@ -340,11 +329,12 @@ def solve_ik(
 
         q = [_clip(q[i] + step_scale * dq[i], JOINT_LOWER[i], JOINT_UPPER[i]) for i in range(5)]
 
+    manip = _manipulability_from_jacobian(J_v) if (converged and J_v is not None) else manipulability_index(q)
     return IKResult(
         joints=q,
         converged=converged,
         position_error=pos_err,
         orientation_error=ori_err,
         iterations=iterations,
-        manipulability=manipulability_index(q),
+        manipulability=manip,
     )
