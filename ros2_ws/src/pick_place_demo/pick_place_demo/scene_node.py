@@ -109,11 +109,11 @@ class SceneNode(Node):
             cyl.color.r, cyl.color.g, cyl.color.b, cyl.color.a = (0.18, 0.62, 0.98, 1.0)
         markers.markers.append(cyl)
 
-        # Rótulos das mesas e da fase atual
+        # Rótulos fora das caixas para nunca ficarem ocultos pelas mesas
         for lid, txt, pos in [
-            (20, 'MESA 1 (PICK)', (0.50, 0.00, 0.05)),
-            (21, 'MESA 2 (PLACE)', (0.00, 0.50, 0.05)),
-            (22, f'Fase: {self._phase}', (0.20, 0.20, 0.95)),
+            (20, 'MESA_1_PICK', (0.50, -0.26, 0.42)),
+            (21, 'MESA_2_PLACE', (-0.26, 0.50, 0.42)),
+            (22, f'FASE:{self._phase}', (0.20, 0.20, 0.92)),
         ]:
             t = Marker()
             t.header.frame_id = 'base_link'
@@ -124,7 +124,7 @@ class SceneNode(Node):
             t.action = Marker.ADD
             t.pose.position.x, t.pose.position.y, t.pose.position.z = pos
             t.pose.orientation.w = 1.0
-            t.scale.z = 0.065 if lid == 22 else 0.045
+            t.scale.z = 0.055 if lid == 22 else 0.042
             t.color.r, t.color.g, t.color.b, t.color.a = (1.0, 1.0, 1.0, 1.0)
             t.text = txt
             markers.markers.append(t)

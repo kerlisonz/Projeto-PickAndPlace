@@ -115,7 +115,7 @@ def simulate_full_cycle(rate_hz=25.0):
     return history
 
 
-def draw_box(ax, center, size, color, alpha=0.85):
+def draw_box(ax, center, size, color, alpha=0.85, zorder=1):
     cx, cy, cz = center
     sx, sy, sz = size[0] / 2.0, size[1] / 2.0, size[2] / 2.0
     verts = [
@@ -132,21 +132,21 @@ def draw_box(ax, center, size, color, alpha=0.85):
         [verts[1], verts[2], verts[6], verts[5]],
         [verts[4], verts[7], verts[3], verts[0]],
     ]
-    poly = Poly3DCollection(faces, facecolors=color, edgecolors='#1c1f24', linewidths=0.7, alpha=alpha)
+    poly = Poly3DCollection(faces, facecolors=color, edgecolors='#1c1f24', linewidths=0.7, alpha=alpha, zorder=zorder)
     ax.add_collection3d(poly)
 
 
-def draw_cylinder(ax, center, radius, height, color):
+def draw_cylinder(ax, center, radius, height, color, zorder=4):
     cx, cy, cz = center
     z = np.linspace(cz - height / 2.0, cz + height / 2.0, 12)
     theta = np.linspace(0, 2 * np.pi, 24)
     theta_grid, z_grid = np.meshgrid(theta, z)
     x_grid = cx + radius * np.cos(theta_grid)
     y_grid = cy + radius * np.sin(theta_grid)
-    ax.plot_surface(x_grid, y_grid, z_grid, color=color, alpha=0.95, linewidth=0, shade=True)
+    ax.plot_surface(x_grid, y_grid, z_grid, color=color, alpha=0.96, linewidth=0, shade=True, zorder=zorder)
 
 
-def draw_robot(ax, q, grip):
+def draw_robot(ax, q, grip, zorder=6):
     T_tcp, origins, _ = forward_kinematics_chain(q)
     pts = [[0.0, 0.0, 0.0]] + origins + [[T_tcp[0][3], T_tcp[1][3], T_tcp[2][3]]]
     xs = [p[0] for p in pts]
@@ -154,12 +154,12 @@ def draw_robot(ax, q, grip):
     zs = [p[2] for p in pts]
 
     # Pedestal + elos
-    ax.plot(xs[:2], ys[:2], zs[:2], color='#586069', linewidth=9, solid_capstyle='round')
-    ax.plot(xs[1:5], ys[1:5], zs[1:5], color='#e6edf3', linewidth=6.5, solid_capstyle='round')
-    ax.plot(xs[4:], ys[4:], zs[4:], color='#8b949e', linewidth=4.5, solid_capstyle='round')
+    ax.plot(xs[:2], ys[:2], zs[:2], color='#586069', linewidth=9, solid_capstyle='round', zorder=zorder)
+    ax.plot(xs[1:5], ys[1:5], zs[1:5], color='#e6edf3', linewidth=6.5, solid_capstyle='round', zorder=zorder + 1)
+    ax.plot(xs[4:], ys[4:], zs[4:], color='#8b949e', linewidth=4.5, solid_capstyle='round', zorder=zorder + 1)
 
     # Juntas (laranja destaque)
-    ax.scatter(xs[1:5], ys[1:5], zs[1:5], color='#eb6b1f', s=65, edgecolors='#111', zorder=10)
+    ax.scatter(xs[1:5], ys[1:5], zs[1:5], color='#eb6b1f', s=65, edgecolors='#111', zorder=zorder + 2)
 
     # Dedos da garra paralela
     y_axis = np.array([T_tcp[0][1], T_tcp[1][1], T_tcp[2][1]])
@@ -169,11 +169,11 @@ def draw_robot(ax, q, grip):
     for sign in (+1.0, -1.0):
         f0 = p_palm + sign * grip * y_axis
         f1 = p_tcp + 0.025 * z_axis + sign * grip * y_axis
-        ax.plot([f0[0], f1[0]], [f0[1], f1[1]], [f0[2], f1[2]], color='#2f81f7', linewidth=3.5)
+        ax.plot([f0[0], f1[0]], [f0[1], f1[1]], [f0[2], f1[2]], color='#2f81f7', linewidth=3.5, zorder=zorder + 2)
     # Palma ligando os dedos
     p_l = p_palm + grip * y_axis
     p_r = p_palm - grip * y_axis
-    ax.plot([p_l[0], p_r[0]], [p_l[1], p_r[1]], [p_l[2], p_r[2]], color='#3c424d', linewidth=4.5)
+    ax.plot([p_l[0], p_r[0]], [p_l[1], p_r[1]], [p_l[2], p_r[2]], color='#3c424d', linewidth=4.5, zorder=zorder + 1)
 
 
 def generate_3d_panel(history):
@@ -197,30 +197,27 @@ def generate_3d_panel(history):
     ]
 
     for panel_idx, (frame_idx, title) in enumerate(snapshots, start=1):
-        ax = fig.add_subplot(2, 2, panel_idx, projection='3d', facecolor='#282c34')
+        ax = fig.add_subplot(2, 2, panel_idx, projection='3d', facecolor='#282c34', computed_zorder=False)
         h = history[frame_idx]
 
-        # Mesas 1 e 2
-        draw_box(ax, (0.50, 0.00, 0.20), (0.24, 0.40, 0.40), '#9e7042', alpha=0.88)
-        draw_box(ax, (0.00, 0.50, 0.20), (0.40, 0.24, 0.40), '#8c7a57', alpha=0.88)
+        # Mesas primeiro (zorder=1), depois cilindro (zorder=4), braço (zorder=6) e trilha (zorder=9)
+        draw_box(ax, (0.50, 0.00, 0.20), (0.24, 0.40, 0.40), '#9e7042', alpha=0.88, zorder=1)
+        draw_box(ax, (0.00, 0.50, 0.20), (0.40, 0.24, 0.40), '#8c7a57', alpha=0.88, zorder=1)
 
-        # Cilindro (azul livre / verde agarrado)
         cyl_color = '#33d966' if h['attached'] else '#2e9ef9'
-        draw_cylinder(ax, h['obj'], 0.025, 0.20, cyl_color)
+        draw_cylinder(ax, h['obj'], 0.025, 0.20, cyl_color, zorder=4)
 
-        # Trilha 3D acumulada do TCP
         trail = [step['tcp'] for step in history[:frame_idx + 1]]
         ax.plot(
             [p[0] for p in trail], [p[1] for p in trail], [p[2] for p in trail],
-            color='#ffc826', linewidth=1.8, alpha=0.9
+            color='#ffc826', linewidth=1.8, alpha=0.9, zorder=9
         )
 
-        # Braço robótico
-        draw_robot(ax, h['q'], h['grip'])
+        draw_robot(ax, h['q'], h['grip'], zorder=6)
 
         # Rótulos visíveis acima das mesas
-        ax.text(0.50, -0.26, 0.42, 'MESA 1\n(PICK)', color='#f0f6fc', fontsize=8, ha='center', fontweight='bold')
-        ax.text(-0.26, 0.50, 0.42, 'MESA 2\n(PLACE)', color='#f0f6fc', fontsize=8, ha='center', fontweight='bold')
+        ax.text(0.50, -0.26, 0.42, 'MESA 1\n(PICK)', color='#f0f6fc', fontsize=8, ha='center', fontweight='bold', zorder=12)
+        ax.text(-0.26, 0.50, 0.42, 'MESA 2\n(PLACE)', color='#f0f6fc', fontsize=8, ha='center', fontweight='bold', zorder=12)
 
         # Estética estilo RViz2
         tcp = h['tcp']
@@ -231,7 +228,7 @@ def generate_3d_panel(history):
         ax.set_xlim(-0.20, 0.72)
         ax.set_ylim(-0.20, 0.72)
         ax.set_zlim(0.0, 0.85)
-        ax.view_init(elev=25, azim=42)
+        ax.view_init(elev=30, azim=42)
         ax.set_xlabel('X (m)', color='#8b949e', fontsize=8, labelpad=4)
         ax.set_ylabel('Y (m)', color='#8b949e', fontsize=8, labelpad=4)
         ax.set_zlabel('Z (m)', color='#8b949e', fontsize=8, labelpad=2)
@@ -310,34 +307,30 @@ def generate_gif(history):
 
     frames = []
     fig = plt.figure(figsize=(8.0, 5.2), dpi=100, facecolor=bg)
-    ax = fig.add_subplot(111, projection='3d', facecolor='#282c34')
+    ax = fig.add_subplot(111, projection='3d', facecolor='#282c34', computed_zorder=False)
 
     for frame_idx in indices:
         ax.cla()
         ax.set_facecolor('#282c34')
         h = history[frame_idx]
 
-        # Mesas 1 e 2
-        draw_box(ax, (0.50, 0.00, 0.20), (0.24, 0.40, 0.40), '#9e7042', alpha=0.88)
-        draw_box(ax, (0.00, 0.50, 0.20), (0.40, 0.24, 0.40), '#8c7a57', alpha=0.88)
+        # Mesas primeiro (zorder=1), depois cilindro (zorder=4), braço (zorder=6) e trilha (zorder=9)
+        draw_box(ax, (0.50, 0.00, 0.20), (0.24, 0.40, 0.40), '#9e7042', alpha=0.88, zorder=1)
+        draw_box(ax, (0.00, 0.50, 0.20), (0.40, 0.24, 0.40), '#8c7a57', alpha=0.88, zorder=1)
 
-        # Cilindro (azul livre / verde agarrado)
         cyl_color = '#33d966' if h['attached'] else '#2e9ef9'
-        draw_cylinder(ax, h['obj'], 0.025, 0.20, cyl_color)
+        draw_cylinder(ax, h['obj'], 0.025, 0.20, cyl_color, zorder=4)
 
-        # Trilha 3D acumulada do TCP
         trail = [step['tcp'] for step in history[:frame_idx + 1]]
         ax.plot(
             [p[0] for p in trail], [p[1] for p in trail], [p[2] for p in trail],
-            color='#ffc826', linewidth=2.2, alpha=0.92
+            color='#ffc826', linewidth=2.2, alpha=0.92, zorder=9
         )
 
-        # Braço robótico
-        draw_robot(ax, h['q'], h['grip'])
+        draw_robot(ax, h['q'], h['grip'], zorder=6)
 
-        # Rótulos das mesas
-        ax.text(0.50, -0.26, 0.42, 'MESA 1\n(PICK)', color='#f0f6fc', fontsize=8.5, ha='center', fontweight='bold')
-        ax.text(-0.26, 0.50, 0.42, 'MESA 2\n(PLACE)', color='#f0f6fc', fontsize=8.5, ha='center', fontweight='bold')
+        ax.text(0.50, -0.26, 0.42, 'MESA 1\n(PICK)', color='#f0f6fc', fontsize=8.5, ha='center', fontweight='bold', zorder=12)
+        ax.text(-0.26, 0.50, 0.42, 'MESA 2\n(PLACE)', color='#f0f6fc', fontsize=8.5, ha='center', fontweight='bold', zorder=12)
 
         tcp = h['tcp']
         q_deg = [math.degrees(v) for v in h['q']]
@@ -351,7 +344,7 @@ def generate_gif(history):
         ax.set_xlim(-0.22, 0.72)
         ax.set_ylim(-0.22, 0.72)
         ax.set_zlim(0.0, 0.86)
-        ax.view_init(elev=25, azim=42)
+        ax.view_init(elev=30, azim=42)
         ax.set_xlabel('X (m)', color='#8b949e', fontsize=8.5, labelpad=4)
         ax.set_ylabel('Y (m)', color='#8b949e', fontsize=8.5, labelpad=4)
         ax.set_zlabel('Z (m)', color='#8b949e', fontsize=8.5, labelpad=3)

@@ -169,9 +169,9 @@ Visualization Manager:
     Frame Rate: 30
   Name: root
   Tools:
+    - Class: rviz_default_plugins/MoveCamera
     - Class: rviz_default_plugins/Interact
       Hide Inactive Objects: true
-    - Class: rviz_default_plugins/MoveCamera
     - Class: rviz_default_plugins/FocusCamera
     - Class: rviz_default_plugins/Select
   Transformation:
@@ -181,25 +181,25 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 2.0999999046325684
+      Distance: 1.85
       Enable Stereo Rendering:
-        Stereo Eye Separation: 0.05999999865889549
+        Stereo Eye Separation: 0.06
         Stereo Focal Distance: 1
         Swap Stereo Eyes: false
         Value: false
       Focal Point:
-        X: 0.2199999988079071
-        Y: 0.2199999988079071
-        Z: 0.41999998688697815
+        X: 0.22
+        Y: 0.22
+        Z: 0.42
       Focal Shape Fixed Size: true
-      Focal Shape Size: 0.05000000074505806
+      Focal Shape Size: 0.05
       Invert Z Axis: false
       Name: Current View
-      Near Clip Distance: 0.009999999776482582
-      Pitch: 0.615000307559967
+      Near Clip Distance: 0.01
+      Pitch: 0.48
       Target Frame: <Fixed Frame>
       Value: Orbit (rviz)
-      Yaw: 1.0181903839111328
+      Yaw: 0.78
     Saved: ~
 Window Geometry:
   Displays:
@@ -211,5 +211,5 @@ Window Geometry:
   Views:
     collapsed: false
   Width: 1180
-  X: 48
-  Y: 28
+  X: 17
+  Y: 0
